@@ -43,4 +43,10 @@ Il pulsante **🔧 Valvole** interroga l'hub Meross e mostra nome, online/offlin
 - **Citofono (portone del palazzo)**: SwitchBot Bot attaccato sopra il pulsante apriporta, nessuna modifica all'impianto. Serve SwitchBot Hub per il controllo da remoto. Si apre solo con tocco lungo e APP_PIN, mai da scene/orari.
 - **Serratura SwitchBot**: stessa API; variabili `SWITCHBOT_TOKEN` e `SWITCHBOT_SECRET` (app SwitchBot → Profilo → Preferenze → Opzioni sviluppatore). Lo sblocco è solo manuale (tocco lungo + APP_PIN).
 - **Meross e Tuya sono sperimentali**: protocolli non ufficiali / codici che variano per modello, non testati su dispositivi reali.
+- **Alberino (presa Tapo)**: Tapo non ha un'API cloud utilizzabile, quindi l'app passa da Alexa tramite [Voice Monkey](https://voicemonkey.io) (gratis fino a 200 comandi al mese).
+  1. Collega la skill Tapo ad Alexa e chiama la presa «Alberino».
+  2. Su Voice Monkey abilita la skill e crea due Routine Trigger: «Alberino on» e «Alberino off».
+  3. Nell'app Alexa crea due routine: quando si attiva «Alberino on» → Casa intelligente → Alberino → Accendi; «Alberino off» → Spegni.
+  4. Metti gli ID dei due trigger in `config/devices.json` (`on` e `off` del dispositivo `alberino`) e `VOICEMONKEY_TOKEN` su Netlify.
+  - Lo stato in app è l'ultimo comando inviato dall'app: se la accendi con la voce o dall'app Tapo, l'app non lo vede.
 - **Alexa**: collega le skill ufficiali eWeLink e Meross per le routine vocali; non usarla per il portone.

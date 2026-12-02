@@ -18,6 +18,15 @@
       "deviceId": "ID_SONOFF_LUCE"
     },
     {
+      "id": "alberino",
+      "name": "Alberino",
+      "room": "Soggiorno",
+      "type": "light",
+      "driver": "voicemonkey",
+      "on": "ID_TRIGGER_ALBERINO_ON",
+      "off": "ID_TRIGGER_ALBERINO_OFF"
+    },
+    {
       "id": "portone",
       "name": "Portone",
       "room": "Ingresso",

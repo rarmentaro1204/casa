@@ -426,7 +426,7 @@ const demo = (() => {
       v('vct', 'Cameretta', 'Cameretta'), v('vbf', 'Bagno finestra', 'Bagno'), v('vbi', 'Bagno ingresso', 'Bagno'),
       { id: 'a1', name: 'Climatizzatore', room: 'Soggiorno', type: 'ac', label: 'Climatizzatore' }, { id: 'a2', name: 'Climatizzatore', room: 'Camera', type: 'ac', label: 'Climatizzatore' },
       { id: 'l1', name: 'Luce', room: 'Soggiorno', type: 'light', label: 'Lampadario' }, { id: 'l2', name: 'Luce', room: 'Cucina', type: 'light', label: 'Luce' },
-      { id: 'l3', name: 'Luce', room: 'Camera', type: 'light', label: 'Luce' }, { id: 'l4', name: 'Luce', room: 'Ingresso', type: 'light', label: 'Luce' },
+      { id: 'l3', name: 'Luce', room: 'Camera', type: 'light', label: 'Luce' }, { id: 'l4', name: 'Luce', room: 'Ingresso', type: 'light', label: 'Luce' }, { id: 'l5', name: 'Alberino', room: 'Soggiorno', type: 'light', label: 'Alberino' },
       { id: 's1', name: 'Tapparella', room: 'Soggiorno', type: 'shutter', label: 'Tapparella' }, { id: 's2', name: 'Tapparella', room: 'Camera', type: 'shutter', label: 'Tapparella' },
       { id: 's3', name: 'Tapparella', room: 'Cucina', type: 'shutter', label: 'Tapparella' },
       { id: 'k1', name: 'Serratura', room: 'Ingresso', type: 'lock', label: "Porta d'ingresso" }, { id: 'p1', name: 'Portone', room: 'Ingresso', type: 'door', label: 'Portone del palazzo' },
@@ -442,7 +442,7 @@ const demo = (() => {
     vct: { current: 16.2, target: 15, on: true, online: true }, vbf: { current: 15.4, target: 15, on: true, online: true }, vbi: { current: 23.1, target: 35, on: true, heating: true, online: true },
     a1: { on: false, target: 24, current: 22, mode: 'heat', fan: 'auto', swing: false, extras: { eco: false, sleep: false }, caps, online: true },
     a2: { on: true, target: 22, current: 21, mode: 'heat', fan: 'mute', caps: { ...caps, swing: false, extras: [] }, online: true },
-    l1: { on: true, online: true }, l2: { on: false, online: true }, l3: { on: false, online: true }, l4: { on: false, online: true },
+    l1: { on: true, online: true }, l2: { on: false, online: true }, l3: { on: false, online: true }, l4: { on: false, online: true }, l5: { on: true, online: true },
     k1: { locked: true, battery: 76, online: true },
   };
   return { cfg, st, mode: 'inverno', policy: 'app', boost: null, pres: { roberto: { home: true, at: Date.now() - 3600e3 } }, sch: [{ id: 'x', scene: 'buongiorno', time: '07:00', days: [1, 2, 3, 4, 5], enabled: true }] };

@@ -4,6 +4,7 @@ import * as ewelink from './ewelink.mjs';
 import * as meross from './meross.mjs';
 import * as tuya from './tuya.mjs';
 import * as switchbot from './switchbot.mjs';
+import * as voicemonkey from './voicemonkey.mjs';
 
 export const config = devices;
 const store = () => getStore('casa');
@@ -18,6 +19,7 @@ const run = {
   'tuya:ac': tuya.ac,
   'switchbot:lock': switchbot.lock,
   'switchbot:door': (d) => switchbot.press(d),
+  'voicemonkey:light': voicemonkey.light, // presa Tapo via routine Alexa
 };
 const read = {
   'ewelink:light': ewelink.readLight,
