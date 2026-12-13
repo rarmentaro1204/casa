@@ -6,23 +6,34 @@ import crypto from 'node:crypto';
 const HOST = { eu: 'https://openapi.tuyaeu.com', us: 'https://openapi.tuyaus.com', cn: 'https://openapi.tuyacn.com' }[process.env.TUYA_REGION || 'eu'];
 const hmac = (s) => crypto.createHmac('sha256', process.env.TUYA_ACCESS_SECRET).update(s).digest('hex').toUpperCase();
 const sha = (s) => crypto.createHash('sha256').update(s).digest('hex');
-let tok;
+// Il token Tuya scade dopo circa 2 ore, ma la funzione Netlify può restare attiva più a lungo: ne tengo la scadenza.
+let tok, tokExp = 0;
 
-async function req(method, path, body) {
+async function req(method, path, body, retry = true) {
   if (!process.env.TUYA_ACCESS_ID || !process.env.TUYA_ACCESS_SECRET) throw new Error('Mancano TUYA_ACCESS_ID / TUYA_ACCESS_SECRET su Netlify');
   const t = Date.now().toString();
   const bodyStr = body ? JSON.stringify(body) : '';
-  const token = path.startsWith('/v1.0/token') ? '' : (tok ??= await getToken());
+  const auth = !path.startsWith('/v1.0/token');
+  if (auth && Date.now() >= tokExp) await getToken();
+  const token = auth ? tok : '';
   const stringToSign = [method, sha(bodyStr), '', path].join('\n');
   const sign = hmac(process.env.TUYA_ACCESS_ID + token + t + stringToSign);
   const r = await fetch(HOST + path, {
     method, body: bodyStr || undefined,
     headers: { client_id: process.env.TUYA_ACCESS_ID, sign, t, sign_method: 'HMAC-SHA256', ...(token && { access_token: token }), 'Content-Type': 'application/json' },
   }).then((x) => x.json());
-  if (!r.success) throw new Error(`Tuya: ${r.msg}`);
+  if (!r.success) {
+    // 1010 = token scaduto o non più valido: ne chiedo uno nuovo e riprovo una volta.
+    if (auth && retry && r.code === 1010) { tokExp = 0; return req(method, path, body, false); }
+    throw new Error(`Tuya: ${r.msg} (codice ${r.code})`);
+  }
   return r.result;
 }
-async function getToken() { return (await req('GET', '/v1.0/token?grant_type=1')).access_token; }
+async function getToken() {
+  const r = await req('GET', '/v1.0/token?grant_type=1');
+  tok = r.access_token;
+  tokExp = Date.now() + ((r.expire_time || 7200) - 60) * 1000;
+}
 
 // Canale classico dei comandi; se Tuya lo rifiuta (prodotti con "modello a proprietà") riprovo con le proprietà.
 async function commands(id, list) {
