@@ -15,7 +15,8 @@ Prova l'interfaccia in locale: `node demo-server.mjs` → http://localhost:8888/
 
 ## Scenari riscaldamento
 In prima pagina: **Casa inverno**, **Esco di casa**, **Casa estate** (definiti in `config/devices.json`, sezioni `modes` e `heating`).
-- Inverno: Soggiorno, Soggiorno sud e Cucina a 21° Lun–Ven 6–8 e 18–20, Sab–Dom 6–9 e 18–20, spente fuori da queste fasce.
+- Inverno: **ogni termosifone ha i suoi orari** (Clima → Orari dei termosifoni): fasce lun–ven e sab–dom, temperatura nelle fasce e temperatura fuori fascia (spento o tenuto a 15–18°). Si salvano su Netlify Blobs (`valveSchedules`); si possono copiare su altri termosifoni. Finché non salvi nulla valgono gli orari di `config/devices.json`.
+- **Accensione intelligente** (Clima, interruttore Sì/No): mezz'ora prima di ogni fascia legge la temperatura della stanza (dalla valvola) e quella esterna (Open-Meteo, posizione in `config/devices.json` → `location`) e sposta l'accensione: ogni grado che manca oltre 2° all'obiettivo anticipa di 8 minuti, ogni grado sotto gli 8° fuori anticipa di 1,5 minuti (sopra gli 8° ritarda). Arrotondato a 5 minuti, massimo 30 minuti prima o dopo; lo spegnimento resta all'orario impostato. Le decisioni di oggi si vedono nella pagina Clima.
 - **Orari valvole**: nel pannello 🌡️ sotto gli scenari si sceglie chi gestisce gli orari. *Impostati nell'app*: li applica questa app. *Programmi dell'app Meross*: in inverno le valvole restano in modalità programma e seguono quelli impostati nell'app Meross, senza che questa app li tocchi.
 - Esco di casa: tutte le valvole a 15° (bagno ingresso resta al massimo).
 - Estate: le tre valvole si spengono. Esco di casa e Estate restano attivi finché non scegli un altro scenario, quindi al rientro tocca di nuovo "Casa inverno".

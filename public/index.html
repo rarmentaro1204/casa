@@ -90,6 +90,7 @@ main{width:100%;max-width:1240px;padding:calc(22px + env(safe-area-inset-top)) c
 .hs .muted{font-size:14px;margin-top:2px}
 .tl{position:relative;height:30px;border-radius:9px;background:var(--surface-2);overflow:hidden;margin-top:14px}
 .tl .slot{position:absolute;top:0;bottom:0;background:var(--heat);opacity:.9;border-radius:6px}
+.tl .slot.pre{background:repeating-linear-gradient(135deg,var(--heat) 0 4px,var(--heat-soft) 4px 8px);opacity:1}
 .tl .now{position:absolute;top:0;bottom:0;width:2px;background:var(--text);box-shadow:0 0 0 2px var(--surface)}
 .tlx{display:flex;justify-content:space-between;color:var(--faint);font-size:12px;margin-top:6px}
 
@@ -284,6 +285,15 @@ main{width:100%;max-width:1240px;padding:calc(22px + env(safe-area-inset-top)) c
 .form{display:flex;flex-direction:column;gap:10px}
 .form select,.form input{width:100%;padding:13px 14px;border-radius:14px;border:1px solid var(--line);background:var(--surface-2)}
 .days{display:flex;gap:6px}
+.slots{display:flex;flex-direction:column;gap:8px;margin-top:10px}
+.sl{display:flex;align-items:center;gap:8px}
+.sl input{flex:1;min-width:0;padding:11px 12px;border-radius:12px;border:1px solid var(--line);background:var(--surface-2);font-size:16px;color:var(--text);font-variant-numeric:tabular-nums}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chips button{padding:9px 14px;border-radius:99px;background:var(--surface-2);font-weight:600;font-size:14px;color:var(--muted)}
+.chips button.on{background:var(--accent);color:var(--accent-ink)}
+.row-btn{display:flex;align-items:center;gap:12px;width:100%;margin-top:16px;padding:14px;border-radius:16px;background:var(--surface-2);text-align:left}
+.row-btn .grow{flex:1;min-width:0}.row-btn b{display:block;font-weight:600}.row-btn small{display:block;color:var(--muted);font-size:13px}
+.tag.heat{background:var(--heat-soft);color:var(--heat)}
 .days button{flex:1;height:42px;border-radius:12px;background:var(--surface-2);font-weight:600;color:var(--muted)}
 .days button.on{background:var(--accent);color:var(--accent-ink)}
 h4.sh4{margin:22px 0 8px;font-size:13px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--muted)}
@@ -395,8 +405,24 @@ function romeNow(d = new Date()) {
   return { hhmm: `${p.hour === '24' ? '00' : p.hour}:${p.minute}`, day: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].indexOf(p.weekday) + 1 };
 }
 const toMin = (s) => +s.slice(0, 2) * 60 + +s.slice(3, 5);
-const slotsFor = (day) => { const w = S.cfg?.heating?.winter; return w ? (day <= 5 ? w.weekdays : w.weekend) : []; };
-const inSlot = (now = romeNow()) => slotsFor(now.day).some(([a, b]) => now.hhmm >= a && now.hhmm < b);
+const hmOf = (m) => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+// Termosifoni in fascia adesso (calcolato dal server, con l'accensione intelligente già applicata).
+const inSlot = () => (S.heat?.slotOn || []).length > 0;
+const names = (ids) => { const l = ids.map((id) => label(byId(id))); return l.length <= 2 ? l.join(' e ') : `${l.slice(0, 2).join(', ')} e altri ${l.length - 2}`; };
+// Stessa formula del server (netlify/functions/lib/heating.mjs → computeLead), usata solo dalla demo.
+function computeLead({ tin, tout, target, max = 30, len = 120 }) {
+  if (tin == null && tout == null) return 0;
+  let x = 0; if (tin != null) x += 8 * (target - tin - 2); if (tout != null) x += 1.5 * (8 - tout);
+  const r = Math.round(x / 5) * 5, late = Math.min(max, Math.floor(len / 10) * 5);
+  return Math.max(-late, Math.min(max, r)) || 0;
+}
+const slotTxt = (list) => (list?.length ? list.map(([a, b]) => `${a}–${b === '24:00' ? '24' : b}`).join(', ') : 'nessuna fascia');
+function schedSummary(v) {
+  if (!v) return '';
+  const same = JSON.stringify(v.weekdays) === JSON.stringify(v.weekend);
+  const days = same ? `Tutti i giorni ${slotTxt(v.weekdays)}` : `Lun–ven ${slotTxt(v.weekdays)} · sab–dom ${slotTxt(v.weekend)}`;
+  return `${days} · ${fmt(v.temp)}° · fuori orario ${v.low == null ? 'spento' : fmt(v.low) + '°'}`;
+}
 function whenLabel(next) {
   if (!next) return '';
   const now = romeNow(), left = 1440 - toMin(now.hhmm);
@@ -432,8 +458,8 @@ const demo = (() => {
       { id: 'k1', name: 'Serratura', room: 'Ingresso', type: 'lock', label: "Porta d'ingresso" }, { id: 'p1', name: 'Portone', room: 'Ingresso', type: 'door', label: 'Portone del palazzo' },
     ],
     scenes: [{ id: 'buongiorno', name: 'Buongiorno' }, { id: 'buonanotte', name: 'Buonanotte' }],
-    modes: [{ id: 'inverno', name: 'Casa inverno', info: 'Zona giorno 21° nelle fasce orarie' }, { id: 'fuori', name: 'Esco di casa', info: 'Tutte le valvole a 15°' }, { id: 'estate', name: 'Casa estate', info: 'Riscaldamento spento' }],
-    heating: { group: ['vs', 'vss', 'vc', 'vcm'], base: ['vct', 'vbf'], always: ['vbi'], temp: 21, baseTemp: 15, awayTemp: 15, winter: { weekdays: [['06:00', '08:00'], ['18:00', '20:00']], weekend: [['06:00', '09:00'], ['18:00', '20:00']] } },
+    modes: [{ id: 'inverno', name: 'Casa inverno', info: 'Ogni termosifone con i suoi orari' }, { id: 'fuori', name: 'Esco di casa', info: 'Tutte le valvole a 15°' }, { id: 'estate', name: 'Casa estate', info: 'Riscaldamento spento' }],
+    heating: { group: ['vs', 'vss', 'vc', 'vcm'], base: ['vct', 'vbf'], always: ['vbi'], scheduled: ['vs', 'vss', 'vc', 'vcm', 'vct', 'vbf'], temp: 21, baseTemp: 15, awayTemp: 15, winter: { weekdays: [['06:00', '08:00'], ['18:00', '20:00']], weekend: [['06:00', '09:00'], ['18:00', '20:00']] } },
   };
   const caps = { modes: ['cool', 'heat', 'auto', 'dry', 'wind'], fans: ['auto', 'mute', 'low', 'mid', 'high'], swing: true, extras: ['eco', 'sleep'], temp: { min: 16, max: 30, step: 1 } };
   const st = {
@@ -445,20 +471,38 @@ const demo = (() => {
     l1: { on: true, online: true }, l2: { on: false, online: true }, l3: { on: false, online: true }, l4: { on: false, online: true }, l5: { on: true, online: true },
     k1: { locked: true, battery: 76, online: true },
   };
-  return { cfg, st, mode: 'inverno', policy: 'app', boost: null, pres: { roberto: { home: true, at: Date.now() - 3600e3 } }, sch: [{ id: 'x', scene: 'buongiorno', time: '07:00', days: [1, 2, 3, 4, 5], enabled: true }] };
+  const W = cfg.heating.winter, vs = {};
+  for (const id of cfg.heating.scheduled) vs[id] = cfg.heating.group.includes(id) ? { temp: 21, low: null, weekdays: W.weekdays, weekend: W.weekend } : { temp: 21, low: 15, weekdays: [], weekend: [] };
+  return { cfg, st, vs, smart: true, mode: 'inverno', policy: 'app', boost: null, pres: { roberto: { home: true, at: Date.now() - 3600e3 } }, sch: [{ id: 'x', scene: 'buongiorno', time: '07:00', days: [1, 2, 3, 4, 5], enabled: true }] };
 })();
 function demoHeat() {
-  const H = demo.cfg.heating, now = romeNow(), on = demo.mode === 'inverno' && demo.policy === 'app' && slotsFor(now.day).some(([a, b]) => now.hhmm >= a && now.hhmm < b);
-  const want = (id) => (H.always.includes(id) ? 'massimo' : demo.mode === 'estate' ? 'spenta' : demo.policy === 'meross' && demo.mode === 'inverno' ? 'programma Meross' : H.base.includes(id) || demo.mode === 'fuori' ? '15°' : on ? '21°' : 'spenta');
-  const ids = [...H.always, ...H.base, ...H.group];
+  const H = demo.cfg.heating, now = romeNow(), m = toMin(now.hhmm), app = demo.mode === 'inverno' && demo.policy === 'app';
+  const today = {};
+  for (const [id, v] of Object.entries(demo.vs)) {
+    today[id] = (now.day <= 5 ? v.weekdays : v.weekend).map(([a, b]) => {
+      const until = toMin(a) - m, decided = demo.smart && app && until <= 35;
+      const tin = demo.st[id]?.current ?? null, tout = S.weather?.temp ?? null;
+      const lead = decided ? computeLead({ tin, tout, target: v.temp, len: toMin(b) - toMin(a) }) : 0;
+      return { from: hmOf(Math.max(0, Math.min(toMin(b) - 15, toMin(a) - lead))), to: b, set: a, lead, decided, tin: decided ? tin : null, tout: decided ? tout : null };
+    });
+  }
+  const on = (id) => (today[id] || []).some((x) => m >= toMin(x.from) && m < toMin(x.to));
+  const slotOn = app ? Object.keys(demo.vs).filter(on) : [];
+  const want = (id) => (H.always.includes(id) ? 'massimo' : demo.mode === 'estate' ? 'spenta' : demo.mode === 'fuori' ? '15°' : demo.policy === 'meross' ? 'programma Meross' : on(id) ? `${fmt(demo.vs[id].temp)}°` : demo.vs[id].low != null ? `${fmt(demo.vs[id].low)}°` : 'spenta');
   let next = null;
-  if (demo.mode === 'inverno' && demo.policy === 'app') {
-    const m = toMin(now.hhmm), cut = slotsFor(now.day).flat().map(toMin).find((x) => x > m);
-    next = cut != null ? { at: `${String(Math.floor(cut / 60)).padStart(2, '0')}:${String(cut % 60).padStart(2, '0')}`, day: now.day, inMin: cut - m } : { at: slotsFor(now.day % 7 + 1)[0][0], day: now.day % 7 + 1, inMin: 1440 - m + toMin(slotsFor(now.day % 7 + 1)[0][0]) };
+  if (app) {
+    const cut = Object.values(today).flat().flatMap((x) => [toMin(x.from), toMin(x.to)]).filter((x) => x > m).sort((a, b) => a - b)[0];
+    if (cut != null) next = { at: hmOf(cut), day: now.day, inMin: cut - m };
+    else {
+      const d2 = now.day % 7 + 1, first = Object.values(demo.vs).flatMap((v) => (d2 <= 5 ? v.weekdays : v.weekend).map(([a]) => toMin(a))).sort((a, b) => a - b)[0];
+      if (first != null) next = { at: hmOf(first), day: d2, inMin: 1440 - m + first };
+    }
   }
   const b = demo.boost && demo.boost.until > Date.now() ? demo.boost : null;
   if (b) next = { at: clockOf(b.until), day: now.day, inMin: Math.round((b.until - Date.now()) / 60e3) };
-  return { mode: demo.mode, policy: demo.policy, boost: b, next, devices: ids.map((id) => ({ id, name: demo.cfg.devices.find((d) => d.id === id).label, want: b?.ids.includes(id) ? `${b.temp}°` : want(id), boost: !!b?.ids.includes(id), ok: id === 'vc' ? false : true, error: id === 'vc' ? 'Meross: timeout (hub spento o offline?)' : undefined })) };
+  const ids = [...H.always, ...H.scheduled];
+  return { mode: demo.mode, policy: demo.policy, boost: b, next, today, slotOn, sched: { valves: demo.vs, smart: { enabled: demo.smart, max: 30 } },
+    devices: ids.map((id) => ({ id, name: demo.cfg.devices.find((d) => d.id === id).label, want: b?.ids.includes(id) ? `${b.temp}°` : want(id), boost: !!b?.ids.includes(id), ok: id === 'vc' ? false : true, error: id === 'vc' ? 'Meross: timeout (hub spento o offline?)' : undefined })) };
 }
 async function demoApi(path, opts) {
   await new Promise((r) => setTimeout(r, 120));
@@ -468,6 +512,10 @@ async function demoApi(path, opts) {
   if (path === 'heating') return demoHeat();
   if (path === 'mode') { if (opts.method === 'POST') { demo.mode = body.mode; return []; } return { mode: demo.mode }; }
   if (path === 'policy') { demo.policy = body.policy; return []; }
+  if (path === 'valve-schedules') {
+    if (opts.method === 'PUT') { Object.assign(demo.vs, JSON.parse(JSON.stringify(body.valves || {}))); if (typeof body.smart?.enabled === 'boolean') demo.smart = body.smart.enabled; return []; }
+    return { valves: demo.vs, smart: { enabled: demo.smart, max: 30 } };
+  }
   if (path === 'boost') { demo.boost = body.cancel ? null : { ids: body.ids === 'zona' ? demo.cfg.heating.group : body.ids, temp: body.temp || 21, until: Date.now() + (body.minutes || 60) * 60e3 }; (demo.boost?.ids || []).forEach((id) => { demo.st[id] = { ...demo.st[id], on: true, target: 21, heating: true }; }); return []; }
   if (path === 'push-info') return { key: '', devices: 1 };
   if (path === 'presence') { if (opts.method === 'POST') demo.pres[body.person] = { home: body.home, at: Date.now() }; return [['roberto', 'Roberto'], ['francesca', 'Francesca']].map(([id, name]) => ({ id, name, ...(demo.pres[id] || { home: null, at: null }) })); }
@@ -476,7 +524,7 @@ async function demoApi(path, opts) {
   if (path === 'command') { const s = demo.st[body.device] || {}; demo.st[body.device] = { ...s, ...body.command, extras: { ...(s.extras || {}), ...Object.fromEntries(Object.entries(body.command).filter(([k]) => EXTRA[k])) } }; return { ok: true }; }
   if (path === 'scene') return [];
   if (path === 'schedules') { if (opts.method === 'PUT') demo.sch = body.schedules; return demo.sch; }
-  if (path === 'valves') return { missing: [], valves: demo.cfg.heating.group.concat(demo.cfg.heating.base, demo.cfg.heating.always).map((id) => { const s = demo.st[id]; return { id, name: demo.cfg.devices.find((d) => d.id === id).label, online: true, configured: true, duplicate: false, current: s.current, target: s.target, batteryMv: 2900, mode: 0 }; }) };
+  if (path === 'valves') return { missing: [], valves: demo.cfg.heating.scheduled.concat(demo.cfg.heating.always).map((id) => { const s = demo.st[id]; return { id, name: demo.cfg.devices.find((d) => d.id === id).label, online: true, configured: true, duplicate: false, current: s.current, target: s.target, batteryMv: 2900, mode: 0 }; }) };
   if (path === 'discover') return { ewelink: { error: 'Mancano su Netlify le variabili: EWELINK_APPID, EWELINK_SECRET' }, tuya: { devices: [{ id: '0330…', name: 'Air conditioner 2', online: true }, { id: '0252…', name: 'Air conditioner', online: true }] }, switchbot: { devices: [] } };
   return {};
 }
@@ -652,16 +700,21 @@ function heatSummary() {
   if (m === 'estate') return { ic: 'off', icon: 'sun', title: 'Riscaldamento spento', sub: 'Solo il bagno ingresso resta al massimo' };
   if (m === 'fuori') return { ic: '', icon: 'leave', title: `Tutte le valvole a ${S.cfg.heating?.awayTemp ?? 15}°`, sub: 'Fino a quando torni a «Casa inverno»' };
   if (hs.policy === 'meross') return { ic: 'prog', icon: 'clock', title: 'Le valvole seguono i programmi Meross', sub: 'Gli orari si cambiano nell’app Meross' };
-  const on = inSlot(), t = S.cfg.heating?.temp ?? 21, w = whenLabel(hs.next);
-  return on ? { ic: '', icon: 'flame', title: `Zona giorno a ${t}°`, sub: w ? `Si spegne ${w}` : '' }
-            : { ic: 'off', icon: 'flame', title: 'Zona giorno spenta', sub: w ? `Si accende a ${t}° ${w}` : '' };
+  const ids = hs.slotOn || [], all = S.cfg.heating?.scheduled || [], w = whenLabel(hs.next);
+  return ids.length ? { ic: '', icon: 'flame', title: ids.length === all.length ? 'Termosifoni accesi' : `${names(ids)} acces${ids.length > 1 ? 'i' : 'o'}`, sub: w ? `Prossimo cambio ${w}` : '' }
+                    : { ic: 'off', icon: 'flame', title: 'Termosifoni spenti', sub: w ? `Prossima accensione ${w}` : 'Nessuna fascia oraria impostata' };
 }
 function timeline() {
-  const now = romeNow(), slots = slotsFor(now.day), pct = (m) => (m / 1440) * 100;
+  const now = romeNow(), pct = (m) => (m / 1440) * 100;
   const showSlots = S.heat?.mode === 'inverno' && S.heat?.policy === 'app';
+  // Unione delle fasce di oggi di tutti i termosifoni; in chiaro la parte anticipata dall'accensione intelligente.
+  const all = Object.values(S.heat?.today || {}).flat(), merged = [];
+  for (const [a, b] of all.map((x) => [toMin(x.from), toMin(x.to)]).sort((x, y) => x[0] - y[0])) { const l = merged.at(-1); if (l && a <= l[1]) l[1] = Math.max(l[1], b); else merged.push([a, b]); }
+  const pre = all.filter((x) => x.lead > 0).map((x) => [toMin(x.from), toMin(x.set)]);
+  const slots = merged.map(([a, b]) => [hmOf(a), b >= 1440 ? '24:00' : hmOf(b)]);
   let boost = '';
   if (boostOn()) { const a = toMin(now.hhmm), b = Math.min(1440, a + Math.round((S.heat.boost.until - Date.now()) / 60e3)); boost = `<div class="boost" style="left:${pct(a)}%;width:${pct(b - a)}%"></div>`; }
-  return `<div class="tl">${showSlots ? slots.map(([a, b]) => `<div class="slot" style="left:${pct(toMin(a))}%;width:${pct(toMin(b) - toMin(a))}%"></div>`).join('') : ''}${boost}<div class="now" style="left:${pct(toMin(now.hhmm))}%"></div></div>
+  return `<div class="tl">${showSlots ? slots.map(([a, b]) => `<div class="slot" style="left:${pct(toMin(a))}%;width:${pct(toMin(b) - toMin(a))}%"></div>`).join('') + pre.map(([a, b]) => `<div class="slot pre" style="left:${pct(a)}%;width:${pct(b - a)}%"></div>`).join('') : ''}${boost}<div class="now" style="left:${pct(toMin(now.hhmm))}%"></div></div>
     <div class="tlx num"><span>0</span><span>6</span><span>12</span><span>18</span><span>24</span></div>`;
 }
 function alerts() {
@@ -705,6 +758,25 @@ function valveRow(d) {
     <span class="tg num">${x ? `obiettivo ${h(x.want)}` : s.target != null ? `→ ${fmt(s.target)}°` : ''}</span><span class="cur num">${fmt(s.current)}°</span></button>`;
 }
 
+// Orari per termosifone e accensione intelligente (pagina Clima)
+function schedCards() {
+  const sc = S.heat?.sched; if (!sc) return '';
+  const pol = S.heat?.policy || 'app', ids = S.cfg.heating?.scheduled || Object.keys(sc.valves);
+  const off = pol === 'meross' ? `<div class="hint" style="margin-top:0;margin-bottom:6px">${I('info')}<span>Ora le valvole seguono i programmi Meross: questi orari valgono quando scegli «Orari dell’app».</span></div>` : '';
+  const rows = ids.map((id) => { const d = byId(id), v = sc.valves[id]; if (!d || !v) return '';
+    return `<button class="row" data-sheet="vsched" data-id="${h(id)}"><span class="grow"><b>${h(label(d))}</b><small>${h(schedSummary(v))}</small></span>${I('right')}</button>`; }).join('');
+  const sm = sc.smart || {}, today = S.heat?.today || {}, nowM = toMin(romeNow().hhmm);
+  const dec = Object.entries(today).flatMap(([id, list]) => list.filter((x) => x.decided).map((x) => ({ id, ...x })));
+  const upcoming = Object.values(today).flat().filter((x) => !x.decided && toMin(x.set) > nowM).sort((a, b) => toMin(a.set) - toMin(b.set))[0];
+  const why = (x) => [x.tin != null ? `in stanza ${fmt(x.tin)}°` : '', x.tout != null ? `fuori ${fmt(x.tout, 0)}°` : ''].filter(Boolean).join(', ');
+  const decRow = (x) => `<div class="row"><span class="grow"><b>${h(label(byId(x.id)))} · fascia delle ${h(x.set)}</b><small>${x.lead > 0 ? `Parte alle ${h(x.from)}, ${x.lead} min prima` : x.lead < 0 ? `Parte alle ${h(x.from)}, ${-x.lead} min dopo` : 'Parte all’orario impostato'}${why(x) ? ` · ${h(why(x))}` : ''}</small></span><span class="tag ${x.lead > 0 ? 'heat' : x.lead < 0 ? 'ok' : ''}">${x.lead > 0 ? '−' + x.lead : x.lead < 0 ? '+' + -x.lead : '0'} min</span></div>`;
+  const smartBody = !sm.enabled ? '<p class="empty" style="padding-bottom:0">Spenta: i termosifoni partono esattamente all’orario impostato.</p>'
+    : (dec.length ? `<div class="list">${dec.map(decRow).join('')}</div>` : `<p class="empty" style="padding-bottom:0">${upcoming ? `La prossima decisione è alle ${hmOf(Math.max(0, toMin(upcoming.set) - 30))}, mezz’ora prima della fascia delle ${h(upcoming.set)}.` : 'Oggi non ci sono altre fasce.'}</p>`);
+  return sec('Orari dei termosifoni') + `<div class="card">${off}<div class="list">${rows}</div></div>`
+    + sec('Accensione intelligente') + `<div class="card"><div class="hs"><span class="ic ${sm.enabled ? '' : 'off'}">${I('spark')}</span><div><b>${sm.enabled ? 'Attiva' : 'Spenta'}</b><div class="muted">Mezz’ora prima di ogni fascia guarda la temperatura della stanza e quella esterna: se fa freddo accende fino a 30 minuti prima, se la stanza è già calda fino a 30 minuti dopo.</div></div>
+      <div class="seg" style="flex:none"><button class="${sm.enabled ? 'on' : ''}" data-smart="1">Sì</button><button class="${sm.enabled ? '' : 'on'}" data-smart="0">No</button></div></div>${smartBody}</div>`;
+}
+
 // ---------------------------------------------------------------- viste
 const VIEWS = {
   home() {
@@ -728,11 +800,10 @@ const VIEWS = {
   clima() {
     const H = S.cfg.heating || {}, pick = (ids) => (ids || []).map(byId).filter(Boolean);
     const groups = [
-      [`Zona giorno · ${H.temp ?? 21}° nelle fasce orarie`, pick(H.group)],
-      [`Fisse a ${H.baseTemp ?? 15}°`, pick(H.base)],
+      ['Termosifoni', pick(H.scheduled)],
       ['Sempre al massimo', pick(H.always)],
     ];
-    const known = new Set([...(H.group || []), ...(H.base || []), ...(H.always || [])]);
+    const known = new Set([...(H.scheduled || []), ...(H.always || [])]);
     const others = devs('thermostat').filter((d) => !known.has(d.id));
     if (others.length) groups.push(['Altre valvole', others]);
     const pol = S.heat?.policy || 'app';
@@ -743,7 +814,7 @@ const VIEWS = {
       ${groups.map(([t, list]) => list.length ? `<div class="grp"><h4>${h(t)}</h4>${list.map(valveRow).join('')}</div>` : '').join('')}
     </div>`;
     const acs = devs('ac');
-    return head('Clima', h(heatSummary().title)) + modesHTML() + `<div style="margin-top:14px">${heating}</div>`
+    return head('Clima', h(heatSummary().title)) + modesHTML() + `<div style="margin-top:14px">${heating}</div>` + schedCards()
       + (acs.length ? sec('Climatizzatori') + `<div class="grid2">${acs.map((d) => `<div class="card ac ${S.st[d.id]?.on ? '' : 'off'}">${acControls(d, false)}</div>`).join('')}</div>` : '');
   },
 
@@ -819,13 +890,14 @@ const SHEETS = {
     const s = S.st[id] || {}, v = vstat(d), x = heatFor(id), H = S.cfg.heating || {};
     const t = typeof s.target === 'number' ? s.target : 20, set = (n) => cmdAttr(id, { on: true, target: Math.min(30, Math.max(5, Math.round(n * 2) / 2)) });
     let hint = 'La modifica resta finché non cambi scenario.';
-    if ((H.group || []).includes(id) && S.heat?.mode === 'inverno' && S.heat?.policy === 'app' && S.heat?.next) hint = `Gli orari la cambieranno ${whenLabel(S.heat.next)}.`;
+    if ((H.scheduled || []).includes(id) && S.heat?.mode === 'inverno' && S.heat?.policy === 'app' && S.heat?.next) hint = `Gli orari la cambieranno ${whenLabel(S.heat.next)}.`;
     if (s.meMode === 4) hint = 'La valvola segue i programmi Meross: impostare una temperatura qui la mette in manuale.';
     return sheetHead(label(d), `<span class="st ${v.k}">${h(v.t)}</span>`)
       + dial({ id, type: 'valve', value: typeof s.target === 'number' ? s.target : null, current: s.current, min: 5, max: 30, step: 0.5, kind: s.on === false ? 'off' : s.meMode === 4 ? 'prog' : 'heat', top: s.on === false ? 'spenta' : 'impostata', label: s.current != null ? `in stanza ${fmt(s.current)}°` : '' })
       + `<div class="fine"><button aria-label="Meno" ${set(t - 0.5)}>${I('minus')}</button><span>trascina il cerchio</span><button aria-label="Più" ${set(t + 0.5)}>${I('plus')}</button></div>`
       + `<div class="btns"><button class="btn ${s.on ? 'on' : ''}" ${cmdAttr(id, { on: !s.on })}>${I('power')}${s.on ? 'Accesa' : 'Spenta'}</button><button class="btn" ${cmdAttr(id, { on: true, target: 'max' })}>${I('flame')}Al massimo</button></div>`
       + `<div class="btns" style="margin-top:10px">${x?.boost && boostOn() ? `<button class="btn" data-boost-cancel>${I('zap')}Annulla «Scalda ora» (fino alle ${clockOf(S.heat.boost.until)})</button>` : `<button class="btn" data-boost='${JSON.stringify([id])}'>${I('zap')}Scalda a ${S.cfg.heating?.temp ?? 21}° per 1 ora</button>`}</div>`
+      + ((H.scheduled || []).includes(id) ? `<button class="row-btn" data-sheet="vsched" data-id="${h(id)}">${I('clock')}<span class="grow"><b>Orari di questo termosifone</b><small>${h(schedSummary(S.heat?.sched?.valves?.[id]))}</small></span>${I('right')}</button>` : '')
       + (x?.ok === false ? `<div class="hint" style="background:var(--bad-soft);color:var(--text)">${I('alert')}<span>Ultimo comando non arrivato: ${h(x.error || '')}</span></div>` : '')
       + `<div class="hint">${I('info')}<span>${h(hint)}${s.batteryMv ? ` Pile ${(s.batteryMv / 1000).toLocaleString('it-IT', { maximumFractionDigits: 2 })} V.` : ''}</span></div>`;
   },
@@ -874,6 +946,21 @@ const SHEETS = {
       <div class="days">${['L', 'M', 'M', 'G', 'V', 'S', 'D'].map((x, i) => `<button class="on" data-day="${i + 1}">${x}</button>`).join('')}</div>
       <button class="btn primary" data-act="sch-add">Aggiungi orario</button></div>`;
   },
+  vsched(id) {
+    const d = byId(id); if (!d || !ED || ED.id !== id) return sheetHead('Orari');
+    const lows = [...new Set([null, 15, 16, 17, 18, ...(ED.low != null ? [ED.low] : [])])].sort((a, b) => (a ?? 0) - (b ?? 0));
+    const bar = (list) => `<div class="tl" style="height:16px;margin-top:8px">${list.filter(([a, b]) => a && b).map(([a, b]) => { const x = toMin(a), y = b === '00:00' || b === '24:00' ? 1440 : toMin(b); return y > x ? `<div class="slot" style="left:${(x / 14.4).toFixed(2)}%;width:${((y - x) / 14.4).toFixed(2)}%"></div>` : ''; }).join('')}</div><div class="tlx num"><span>0</span><span>6</span><span>12</span><span>18</span><span>24</span></div>`;
+    const day = (k, title) => `<div class="lbl">${title}</div>${bar(ED[k])}<div class="slots">${ED[k].map(([a, b], i) => `<div class="sl"><input type="time" value="${h(a)}" data-ed-slot="${k}|${i}|0"><span class="muted">→</span><input type="time" value="${h(b === '24:00' ? '00:00' : b)}" data-ed-slot="${k}|${i}|1"><button class="x sm" data-ed-del="${k}|${i}" aria-label="Togli fascia">${I('x')}</button></div>`).join('') || '<p class="empty" style="padding:4px 0">Nessuna fascia: spento tutto il giorno' + (ED.low != null ? ` (tenuto a ${fmt(ED.low)}°)` : '') + '.</p>'}</div>
+      <div class="btns" style="margin-top:8px"><button class="btn" data-ed-add="${k}">${I('plus')}Aggiungi fascia</button>${k === 'weekend' ? `<button class="btn" data-ed-copy="1">${I('copy')}Come lun–ven</button>` : ''}</div>`;
+    const others = (S.cfg.heating?.scheduled || []).filter((x) => x !== id);
+    return sheetHead(`Orari · ${label(d)}`, h(d.room))
+      + `<div class="lbl" style="margin-top:0">Temperatura nelle fasce</div><div class="stepper"><button aria-label="Meno" data-ed-temp="-0.5">${I('minus')}</button><div class="v num">${fmt(ED.temp)}°</div><button aria-label="Più" data-ed-temp="0.5">${I('plus')}</button></div>`
+      + `<div class="lbl">Fuori dalle fasce</div><div class="seg">${lows.map((t) => `<button class="${ED.low === t ? 'on' : ''}" data-ed-low="${t ?? ''}">${t == null ? 'Spento' : fmt(t) + '°'}</button>`).join('')}</div>`
+      + day('weekdays', 'Lunedì – venerdì') + day('weekend', 'Sabato e domenica')
+      + (others.length ? `<div class="lbl">Applica gli stessi orari anche a</div><div class="chips">${others.map((x) => `<button class="${ED.also.includes(x) ? 'on' : ''}" data-ed-also="${h(x)}">${h(label(byId(x)))}</button>`).join('')}</div>` : '')
+      + `<div class="btns"><button class="btn primary" data-act="ed-save">Salva orari</button></div>`
+      + `<div class="hint">${I('info')}<span>${S.heat?.sched?.smart?.enabled ? 'Con l’accensione intelligente attiva, la partenza può spostarsi fino a 30 minuti prima o dopo in base alla temperatura in stanza e fuori. Lo spegnimento resta all’orario impostato.' : 'Il termosifone si accende e si spegne esattamente a questi orari.'}${S.heat?.policy === 'meross' ? ' Ora le valvole seguono i programmi Meross: questi orari valgono quando scegli «Orari dell’app».' : ''}</span></div>`;
+  },
   notify() { return sheetHead('Notifiche e presenza', 'Chi è in casa e domande sul riscaldamento') + '<div id="notifyBody"><p class="empty">Carico…</p></div>'; },
   ask(id) { return sheetHead('Riscaldamento') + `<div id="askBody" data-id="${h(id)}"><p class="empty">Carico…</p></div>`; },
   siri() { return sheetHead('Siri e automazioni', 'Comanda la casa con la voce o in automatico') + '<div id="siriBody"><p class="empty">Carico…</p></div>'; },
@@ -888,6 +975,7 @@ function openSheet(kind, id) {
   if (kind === 'sched') loadSched();
   if (kind === 'siri') loadSiri();
   if (kind === 'notify') loadNotify();
+  if (kind === 'vsched') loadEditor(id);
   if (kind === 'ask') loadAsk(id);
   if (kind === 'pin') setTimeout(() => $('#pinIn')?.focus(), 250);
 }
@@ -1006,6 +1094,41 @@ async function loadSiri(rotate = false) {
     <div class="hint">${I('alert')}<span>Chi ha questi link può comandare luci, tapparelle e riscaldamento. Non condividerli. Se pensi che siano finiti in mani sbagliate, genera link nuovi: quelli vecchi smettono di funzionare.</span></div>
     <div class="btns"><button class="btn" data-act="siri-rotate">Genera link nuovi</button></div>`;
 }
+// ---------------------------------------------------------------- editor orari termosifone
+let ED = null; // bozza: { id, temp, low, weekdays, weekend, also: [] }
+async function loadEditor(id) {
+  let v = S.heat?.sched?.valves?.[id];
+  if (!v) { try { v = (await api('valve-schedules')).valves[id]; } catch (e) { return toast('Errore: ' + e.message); } }
+  ED = { id, temp: v.temp, low: v.low ?? null, weekdays: v.weekdays.map((x) => [...x]), weekend: v.weekend.map((x) => [...x]), also: [] };
+  if (S.sheet?.kind === 'vsched') renderSheet();
+}
+function edRender() { const y = $('#sheet').scrollTop; renderSheet(); $('#sheet').scrollTop = y; }
+async function edSave() {
+  for (const k of ['weekdays', 'weekend']) for (const [a, b] of ED[k]) {
+    if (!a || !b) return toast('Completa gli orari di tutte le fasce');
+    if (b !== '00:00' && b !== '24:00' && b <= a) return toast(`La fascia ${a}–${b} finisce prima di iniziare`);
+  }
+  const one = { temp: ED.temp, low: ED.low, weekdays: ED.weekdays, weekend: ED.weekend };
+  const valves = Object.fromEntries([ED.id, ...ED.also].map((x) => [x, JSON.parse(JSON.stringify(one))]));
+  try {
+    const r = await api('valve-schedules', { method: 'PUT', body: JSON.stringify({ valves }) });
+    const bad = (r || []).filter((x) => x.ok === false).length;
+    toast(bad ? `Orari salvati · ${bad} valvole non raggiunte` : ED.also.length ? `Orari salvati su ${ED.also.length + 1} termosifoni` : 'Orari salvati');
+    closeSheet();
+  } catch (e) { toast('Errore: ' + e.message); }
+  refresh();
+}
+async function setSmart(on) {
+  if (S.heat?.sched) S.heat.sched.smart.enabled = on; render();
+  try { await api('valve-schedules', { method: 'PUT', body: JSON.stringify({ smart: { enabled: on } }) }); toast(on ? 'Accensione intelligente attiva' : 'Accensione intelligente spenta'); }
+  catch (e) { toast('Errore: ' + e.message); }
+  refresh();
+}
+document.addEventListener('change', (e) => {
+  const t = e.target.closest('[data-ed-slot]'); if (!t || !ED) return;
+  const [k, i, j] = t.dataset.edSlot.split('|'); ED[k][+i][+j] = t.value; edRender();
+});
+
 let schedules = [];
 async function loadSched() {
   try { schedules = (await api('schedules')) || []; } catch (e) { toast('Errore: ' + e.message); return; }
@@ -1118,6 +1241,14 @@ document.addEventListener('click', (e) => {
     return saveSched();
   }
   if (ds.act === 'diag-reload') return loadDiag();
+  if (ds.smart) return setSmart(ds.smart === '1');
+  if (ED && ds.edTemp) { ED.temp = Math.min(30, Math.max(5, ED.temp + +ds.edTemp)); return edRender(); }
+  if (ED && ds.edLow != null) { ED.low = ds.edLow === '' ? null : +ds.edLow; return edRender(); }
+  if (ED && ds.edAdd) { const l = ED[ds.edAdd], last = l.at(-1), st = last ? Math.min(toMin(last[1] === '24:00' ? '23:00' : last[1]) + 60, 22 * 60) : 7 * 60; l.push([hmOf(st), hmOf(Math.min(st + 120, 1439))]); return edRender(); }
+  if (ED && ds.edDel) { const [k, i] = ds.edDel.split('|'); ED[k].splice(+i, 1); return edRender(); }
+  if (ED && ds.edCopy) { ED.weekend = ED.weekdays.map((x) => [...x]); return edRender(); }
+  if (ED && ds.edAlso) { ED.also = ED.also.includes(ds.edAlso) ? ED.also.filter((x) => x !== ds.edAlso) : [...ED.also, ds.edAlso]; return edRender(); }
+  if (ds.act === 'ed-save') return edSave();
   if (ds.act === 'logout') { ls.set('pin', null); closeSheet(); toast('PIN rimosso'); return refresh(); }
 });
 document.addEventListener('submit', (e) => {

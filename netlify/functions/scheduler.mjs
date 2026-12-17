@@ -1,9 +1,11 @@
 import { getSchedules, runScene } from './lib/core.mjs';
-import { applyHeating, romeNow } from './lib/heating.mjs';
+import { applyHeating, planSmart, romeNow } from './lib/heating.mjs';
 import { checkEmptyAtSlotStart } from './lib/away.mjs';
 
-// Ogni minuto: 1) applica l'orario riscaldamento della modalità attiva, 2) lancia le scene programmate.
+// Ogni minuto: 1) accensione intelligente (decide l'anticipo delle fasce che partono a breve),
+// 2) applica gli orari dei termosifoni della modalità attiva, 3) lancia le scene programmate.
 export default async () => {
+  await planSmart().catch((e) => console.error('smart', e.message));
   await applyHeating().catch((e) => console.error('heating', e.message));
   await checkEmptyAtSlotStart().catch((e) => console.error('empty-house', e.message));
   const { hhmm, day } = romeNow();

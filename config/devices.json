@@ -122,6 +122,7 @@
       "subName": "Camera matrimoniale"
     }
   ],
+  "location": { "lat": 45.09, "lon": 7.53, "name": "Alpignano" },
   "people": [
     { "id": "roberto", "name": "Roberto" },
     { "id": "francesca", "name": "Francesca" }
@@ -183,7 +184,7 @@
       "id": "inverno",
       "name": "Casa inverno",
       "icon": "🔥",
-      "info": "Lun–Ven 6–8 e 18–20 · Sab–Dom 6–9 e 18–20 · 21° · Cameretta e bagno finestra 15°"
+      "info": "Ogni termosifone con i suoi orari"
     },
     {
       "id": "fuori",
@@ -199,6 +200,7 @@
     }
   ],
   "heating": {
+    "valves": {"valvola-cucina": {"weekdays": [["06:00", "07:30"], ["18:00", "20:30"]], "weekend": [["06:00", "07:30"], ["18:00", "20:30"]]}, "valvola-soggiorno": {"weekdays": [["06:00", "07:30"], ["18:00", "20:30"]], "weekend": [["06:00", "07:30"], ["18:00", "20:30"]]}, "valvola-soggiorno-sud": {"weekdays": [["06:00", "07:30"], ["18:00", "20:30"]], "weekend": [["06:00", "07:30"], ["18:00", "20:30"]]}, "valvola-camera": {"weekdays": [["06:00", "07:30"], ["20:30", "22:00"]], "weekend": [["06:00", "07:30"], ["20:30", "22:00"]]}},
     "group": [
       "valvola-soggiorno",
       "valvola-soggiorno-sud",

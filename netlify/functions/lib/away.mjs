@@ -6,7 +6,7 @@
 import crypto from 'node:crypto';
 import { getStore } from '@netlify/blobs';
 import { config } from './core.mjs';
-import { desired, nextChange, romeNow, getMode, getPolicy, getBoost, setMode, setBoost, clearBoost } from './heating.mjs';
+import { nextChange, romeNow, getMode, getPolicy, getBoost, setMode, setBoost, clearBoost, heatCtx, inSlotIds, effSlots, toMin, hm } from './heating.mjs';
 import { readThermostat } from './meross.mjs';
 import { sendToAll } from './push.mjs';
 
@@ -56,10 +56,11 @@ export async function heatingNow(at = new Date(), live = readThermostat) {
       return hot.length ? { on: true, temp: Math.max(...hot.map((v) => v.target)), via: 'meross' } : { on: false, why: 'le valvole adesso non stanno scaldando' };
     }
   }
-  if (!slotNow(at)) return { on: false, why: 'adesso non è una fascia di riscaldamento' };
-  return { on: true, temp: h.temp, until: nextChange('inverno', 'app', at)?.at, via: 'orari' };
+  const ctx = await heatCtx(), ids = inSlotIds(at, ctx);
+  if (!ids.length) return { on: false, why: 'adesso non è una fascia di riscaldamento' };
+  return { on: true, temp: Math.max(...ids.map((id) => ctx.sched.valves[id].temp)), until: nextChange('inverno', 'app', at, null, ctx)?.at, via: 'orari' };
 }
-const slotNow = (at) => { const w = desired('inverno', romeNow(at), 'app', null, at.getTime()); return config.heating.group.some((id) => w[id]?.on && typeof w[id].target === 'number'); };
+const slotNow = (at, ctx) => inSlotIds(at, ctx).length > 0;
 
 // ---------------------------------------------------------------- domande
 async function ask(kind, { title, text, choices }) {
@@ -91,10 +92,12 @@ export async function personLeft(id) {
 // del riscaldamento sono tutti fuori (stato noto di tutti) e sta scaldando, chiede «Lo spengo?».
 // Una sola volta per fascia.
 export async function checkEmptyAtSlotStart(at = new Date()) {
-  const now = romeNow(at), h = config.heating, slots = now.day <= 5 ? h.winter.weekdays : h.winter.weekend;
-  const toMin = (x) => +x.slice(0, 2) * 60 + +x.slice(3, 5), m = toMin(now.hhmm);
-  const slot = slots.find(([a]) => m >= toMin(a) && m < toMin(a) + 5);
-  if (!slot) return { asked: false, reason: 'non è l\'inizio di una fascia' };
+  // Le fasce ora sono per termosifone: conta la partenza (eventualmente anticipata) di uno qualsiasi.
+  const now = romeNow(at), m = toMin(now.hhmm), ctx = await heatCtx();
+  const starts = [...new Set(Object.entries(ctx.sched.valves).flatMap(([id, v]) => effSlots(id, v, now, ctx).map(([s]) => s)))];
+  const st = starts.find((s) => m >= s && m < s + 5);
+  if (st == null) return { asked: false, reason: 'non è l\'inizio di una fascia' };
+  const slot = [hm(st)];
   const ps = await getPresence();
   if (!ps.length || ps.some((p) => p.home !== false)) return { asked: false, reason: 'in casa c\'è qualcuno, o lo stato di qualcuno non è noto' };
   const key = `${new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome' }).format(at)}-${slot[0]}`;
@@ -112,12 +115,12 @@ export async function personArrived(id) {
   const [mode, policy] = await Promise.all([getMode(), getPolicy()]);
   if (mode !== 'inverno' && mode !== 'fuori') return { asked: false, reason: mode ? 'in estate non chiedo' : 'nessuno scenario di riscaldamento attivo' };
   if ((await heatingNow()).on) return { asked: false, reason: 'il riscaldamento sta già scaldando' };
-  const at = new Date(), next = policy === 'app' ? nextChange('inverno', 'app', at)?.at : null;
+  const at = new Date(), ctx = await heatCtx(), next = policy === 'app' ? nextChange('inverno', 'app', at, null, ctx)?.at : null;
   const boostLbl = 'Scalda ora (1 ora)';
   let text, choices;
   if (mode === 'fuori') {
     const st = `Il riscaldamento è su «Esco di casa» (${deg(config.heating.away.temp)})`;
-    if (policy === 'app' && slotNow(at)) {
+    if (policy === 'app' && slotNow(at, ctx)) {
       text = `${who.name} è a casa. ${st} ma adesso è in fascia di riscaldamento. Lo riaccendo?`;
       choices = [{ id: 'sched', label: 'Riaccendi' }, { id: 'keep', label: 'Lascia così' }];
     } else {

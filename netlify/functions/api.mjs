@@ -1,4 +1,4 @@
-import { getMode, setMode, setPolicy, setBoost, cancelBoost, status as heatingStatus } from './lib/heating.mjs';
+import { getMode, setMode, setPolicy, setBoost, cancelBoost, status as heatingStatus, getSchedule, saveSchedule, scheduledIds } from './lib/heating.mjs';
 import { runHook, hookToken, ACTIONS } from './lib/hook.mjs';
 import { runAsk, getPresence, setPresence, people } from './lib/away.mjs';
 import * as push from './lib/push.mjs';
@@ -29,11 +29,12 @@ export default async (req) => {
         devices: cfg.devices.map(({ id, name, room, type, subName }) => ({ id, name, room, type, label: subName || name })),
         scenes: cfg.scenes.map(({ id, name, icon }) => ({ id, name, icon })),
         modes: cfg.modes,
-        heating: { group: h.group, base: h.base.devices, always: h.always, temp: h.temp, baseTemp: h.base.temp, awayTemp: h.away.temp, winter: h.winter },
+        heating: { group: h.group, base: h.base.devices, always: h.always, scheduled: scheduledIds(), temp: h.temp, baseTemp: h.base.temp, awayTemp: h.away.temp, winter: h.winter },
       });
     }
     if (path === 'mode' && req.method === 'GET') return json({ mode: await getMode() });
     if (path === 'heating') return json(await heatingStatus());
+    if (path === 'valve-schedules') return json(req.method === 'PUT' ? await saveSchedule(body) : await getSchedule());
     if (path === 'boost') return json(body.cancel ? await cancelBoost() : await setBoost(body));
     if (path === 'hook-info') {
       const token = await hookToken(body.rotate === true);
